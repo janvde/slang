@@ -19,6 +19,7 @@ A lightweight programming language compiler written in Kotlin that compiles to L
 - **Classes (class-lite)** with constructor fields, instance methods, and `this` (no inheritance)
 - **Member operations**: field access (`obj.x`), field assignment (`obj.x = 1`), method calls (`obj.method()`)
 - **List literals** with indexing (`xs[0]`) and typed element checking (`List[Int]`, `List[String]`, `List[Point]`)
+- **Checked list reads** with source-located bounds errors in interpreter and native modes; native lists remain valid after function returns
 - **Built-ins**: `len`, `substr`, `contains`, `to_int`, `min`, `max`, `abs`
 - **Strict Bool conditions**: `if` / `while` / `for` conditions must be `Bool`
 - **Source diagnostics**: Errors include line/column locations
@@ -378,6 +379,11 @@ See [LANGUAGE_SYNTAX.md](LANGUAGE_SYNTAX.md) for:
 ```bash
 ./gradlew test
 ```
+
+Native list regression tests compile and run generated IR with `clang` at `-O0`
+and `-O2`. They are skipped when `clang` is unavailable; set `SLANG_TEST_CLANG` to
+use a specific compiler. Native list storage is retained until process exit;
+see [Native List Lifetime](LANGUAGE_SYNTAX.md#native-list-lifetime) for details.
 
 ### Cleaning Build Artifacts
 ```bash
