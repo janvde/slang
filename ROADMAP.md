@@ -1,6 +1,6 @@
 # Slang Roadmap (Next Functionality)
 
-Last updated: 2026-03-06
+Last updated: 2026-12-04
 
 ## Current Baseline
 - Parser, type checker, interpreter, and LLVM codegen are in place.
@@ -51,6 +51,12 @@ Definition of done:
 
 ## 3) List Mutation + Basic Collection Built-ins (P1)
 Goal: make lists practical for non-trivial programs.
+
+Safety groundwork completed (2026-12-04): native list headers and backing storage
+use checked heap allocations, and indexed reads enforce bounds with diagnostics
+matching the interpreter. Returned and nested lists remain valid after their
+creating call returns. Allocations are retained until process exit; automatic
+reclamation remains part of item 14. Mutation and resizing below are still pending.
 
 Scope:
 - Add index assignment: `xs[i] = v;`.

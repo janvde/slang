@@ -19,6 +19,10 @@ internal class RuntimeDeclEmitter(private val state: CodegenContext) {
         with(state) {
             declareListType()
             declarePrintf()
+            // Claim libc names before user functions are declared, so list runtime calls cannot
+            // accidentally resolve to a Slang function named malloc or exit.
+            declareMalloc()
+            declareExit()
             declareFormatStrings()
         }
     }
@@ -59,6 +63,15 @@ internal class RuntimeDeclEmitter(private val state: CodegenContext) {
                 0
             )
             return LLVMAddFunction(module, "malloc", mallocFuncType)
+        }
+    }
+
+    fun declareExit(): LLVMValueRef {
+        with(state) {
+            val paramTypes = PointerPointer<LLVMTypeRef>(1)
+            paramTypes.put(0, LLVMInt32TypeInContext(context))
+            val exitType = LLVMFunctionType(LLVMVoidTypeInContext(context), paramTypes, 1, 0)
+            return LLVMAddFunction(module, "exit", exitType)
         }
     }
 

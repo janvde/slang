@@ -513,7 +513,27 @@ print(xs[1]);    // 20
 print(xs[2]);    // 30
 ```
 
-**Note:** Indices are zero-based.
+Indices are zero-based and must be `Int`. Reads require `0 <= index < len(xs)`,
+including for empty lists. Both the interpreter and native executables stop on an
+invalid read and report the index expression's line and column, for example:
+
+```text
+Runtime Error: Error at line 2, col 10: List index out of bounds: 3.
+```
+
+Native executables exit with status `1` on this error.
+
+### Native List Lifetime
+
+Native list headers and element storage are allocated on the heap, so lists can
+be returned from functions and methods, stored in class fields, and nested in
+other lists. Passing or assigning a list shares the same list; it does not copy
+its elements. Empty lists have a valid header and no element storage.
+
+These allocations remain alive until process exit. There is currently no garbage
+collection or automatic reclamation of unreachable lists, so repeatedly creating
+lists increases memory use. Failed list allocations report a source-located
+runtime error and exit with status `1`.
 
 ## Built-in Functions
 

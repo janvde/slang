@@ -358,6 +358,30 @@ class CodeGeneratorTest {
     }
 
     @Test
+    fun testListHeaderAndElementsDoNotUseStackStorage() {
+        val ir = generateIR("fn values(): List[Int] { return [1, 2, 3]; } print(values()[0]);")
+
+        assertTrue(ir.contains("call ptr @malloc"))
+        assertFalse(ir.contains("alloca %List"))
+        assertFalse(ir.contains("alloca [3 x i32]"))
+        assertTrue(ir.contains("icmp ne ptr"), "Allocation failures must be checked")
+        assertTrue(ir.contains("Unable to allocate list storage."))
+    }
+
+    @Test
+    fun testIndexingBranchesBeforeReadingElementStorage() {
+        val ir = generateIR("let xs: List[Int] = [1]; var i: Int = 0; print(xs[i]);")
+
+        assertTrue(ir.contains("sext i32"))
+        assertTrue(ir.contains("icmp ult i64"))
+        assertTrue(ir.contains("list_index_valid"))
+        assertTrue(ir.contains("list_index_error"))
+        assertTrue(ir.contains("List index out of bounds: %d."))
+        assertTrue(ir.contains("call void @exit(i32 1)"))
+        assertTrue(ir.contains("unreachable"))
+    }
+
+    @Test
     fun testBuiltInStringHelpersGenerateCalls() {
         val source = """
             let s: String = "slang";
