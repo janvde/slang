@@ -66,6 +66,13 @@ class StatementAstBuilder(
         return Stmt.PrintStmt(expr, locations.from(ctx))
     }
 
+    fun buildIndexAssignStmt(
+        ctx: SlangParser.IndexAssignStmtContext,
+        visitExpr: (SlangParser.ExprContext) -> Expr
+    ): Stmt.IndexAssignStmt {
+        return Stmt.IndexAssignStmt(visitExpr(ctx.expr(0)), visitExpr(ctx.expr(1)), visitExpr(ctx.expr(2)), locations.from(ctx))
+    }
+
     fun buildIfStmt(
         ctx: SlangParser.IfStmtContext,
         visitExpr: (SlangParser.ExprContext) -> Expr,
@@ -176,6 +183,9 @@ class StatementAstBuilder(
         ctx.forAssign()?.let { assign ->
             return Stmt.AssignStmt(assign.IDENT().text, visitExpr(assign.expr()), loc)
         }
+        ctx.forIndexAssign()?.let { assign ->
+            return Stmt.IndexAssignStmt(visitExpr(assign.expr(0)), visitExpr(assign.expr(1)), visitExpr(assign.expr(2)), loc)
+        }
         ctx.forCall()?.let { call ->
             val args = call.argList()?.expr()?.map(visitExpr) ?: emptyList()
             return Stmt.ExprStmt(Expr.Call(call.IDENT().text, args, loc), loc)
@@ -187,6 +197,9 @@ class StatementAstBuilder(
         val loc = locations.from(ctx)
         ctx.forAssign()?.let { assign ->
             return Stmt.AssignStmt(assign.IDENT().text, visitExpr(assign.expr()), loc)
+        }
+        ctx.forIndexAssign()?.let { assign ->
+            return Stmt.IndexAssignStmt(visitExpr(assign.expr(0)), visitExpr(assign.expr(1)), visitExpr(assign.expr(2)), loc)
         }
         ctx.forCall()?.let { call ->
             val args = call.argList()?.expr()?.map(visitExpr) ?: emptyList()

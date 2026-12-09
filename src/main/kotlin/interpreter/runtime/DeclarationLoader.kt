@@ -16,7 +16,7 @@ class DeclarationLoader(
             if (fieldInfo.containsKey(field.name)) {
                 throw RuntimeException(field.location.format("Field '${field.name}' is already defined in class '${stmt.name}'."))
             }
-            fieldInfo[field.name] = ClassFieldRuntimeInfo(field.mutable)
+            fieldInfo[field.name] = ClassFieldRuntimeInfo(field.mutable, field.type)
             fieldOrder.add(field.name)
         }
 

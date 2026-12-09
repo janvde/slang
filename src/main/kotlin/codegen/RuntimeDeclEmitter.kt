@@ -8,10 +8,11 @@ import org.bytedeco.llvm.global.LLVM.*
 internal class RuntimeDeclEmitter(private val state: CodegenContext) {
     private fun declareListType() {
         with(state) {
-            val elements = PointerPointer<LLVMTypeRef>(2)
+            val elements = PointerPointer<LLVMTypeRef>(3)
             elements.put(0L, LLVMInt64TypeInContext(context))
             elements.put(1L, charPtrType)
-            LLVMStructSetBody(listStructType, elements, 2, 0)
+            elements.put(2L, LLVMInt64TypeInContext(context))
+            LLVMStructSetBody(listStructType, elements, 3, 0)
         }
     }
 
@@ -20,8 +21,9 @@ internal class RuntimeDeclEmitter(private val state: CodegenContext) {
             declareListType()
             declarePrintf()
             // Claim libc names before user functions are declared, so list runtime calls cannot
-            // accidentally resolve to a Slang function named malloc or exit.
+            // accidentally resolve to a Slang function named malloc, realloc, or exit.
             declareMalloc()
+            declareRealloc()
             declareExit()
             declareFormatStrings()
         }
@@ -72,6 +74,15 @@ internal class RuntimeDeclEmitter(private val state: CodegenContext) {
             paramTypes.put(0, LLVMInt32TypeInContext(context))
             val exitType = LLVMFunctionType(LLVMVoidTypeInContext(context), paramTypes, 1, 0)
             return LLVMAddFunction(module, "exit", exitType)
+        }
+    }
+
+    fun declareRealloc(): LLVMValueRef {
+        with(state) {
+            val params = PointerPointer<LLVMTypeRef>(2)
+            params.put(0, charPtrType)
+            params.put(1, LLVMInt64TypeInContext(context))
+            return LLVMAddFunction(module, "realloc", LLVMFunctionType(charPtrType, params, 2, 0))
         }
     }
 

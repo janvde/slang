@@ -1,6 +1,6 @@
 # Slang Roadmap (Next Functionality)
 
-Last updated: 2026-12-04
+Last updated: 2026-12-09
 
 ## Current Baseline
 - Parser, type checker, interpreter, and LLVM codegen are in place.
@@ -49,28 +49,28 @@ Definition of done:
 - [x] `let xs: List[Int] = [1, "x"];` fails with location-aware error.
 - [x] Existing untyped `List` programs either remain supported (compat mode) or have a documented migration path.
 
-## 3) List Mutation + Basic Collection Built-ins (P1)
+## 3) List Mutation + Basic Collection Built-ins (P1) - Completed (2026-12-09)
 Goal: make lists practical for non-trivial programs.
 
 Safety groundwork completed (2026-12-04): native list headers and backing storage
 use checked heap allocations, and indexed reads enforce bounds with diagnostics
 matching the interpreter. Returned and nested lists remain valid after their
 creating call returns. Allocations are retained until process exit; automatic
-reclamation remains part of item 14. Mutation and resizing below are still pending.
+reclamation remains part of item 14.
 
 Scope:
-- Add index assignment: `xs[i] = v;`.
-- Add built-ins: `push(xs, v)`, `pop(xs)`, optionally `clear(xs)`.
-- Define bounds and empty-pop errors consistently in interpreter and native modes.
+- [x] Add index assignment: `xs[i] = v;`.
+- [x] Add built-ins: `push(xs, v)`, `pop(xs)` (`clear` deferred).
+- [x] Define bounds and empty-pop errors consistently in interpreter and native modes.
 
 Implementation areas:
 - Grammar + AST + type checker + interpreter + codegen.
 - New runtime helpers for native path (reallocation/resize strategy).
 
 Definition of done:
-- Mutation and push/pop work in loops.
-- Out-of-bounds and invalid-type operations report clear source locations.
-- Bench test (simple append loop) is added to prevent severe regressions.
+- [x] Mutation and push/pop work in loops, with shared mutations through aliases.
+- [x] Out-of-bounds and invalid-type operations report clear source locations.
+- [x] Bench test covers 100,000-element append/pop/append loops and limits native reallocations to verify geometric growth and capacity reuse.
 
 ## 4) Better Diagnostics and Error Recovery (P1) - Completed in 1.3 (2026-03-06)
 Goal: make compiler errors faster to understand and fix.
@@ -212,7 +212,7 @@ Definition of done:
 ## Suggested Delivery Plan
 1. Release 1.2 (completed on 2026-03-04): Item 1 (String parity), test/docs cleanup.
 2. Release 1.3 (completed on 2026-03-06): Items 2, 4, and 5 (typed lists + diagnostics + stdlib v1).
-3. Release 1.4: Items 3 and 6 (list mutation + for-each loops).
+3. Release 1.4: Items 3 and 6 (list mutation completed 2026-12-09; for-each loops next).
 4. Release 1.5: Items 7 and 8 (local inference + modules/imports).
 5. Release 1.6: Items 9 and 12 (enums/match + visibility/encapsulation).
 6. Release 1.7: Items 10 and 11 (generics + map/dictionary).

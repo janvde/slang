@@ -20,6 +20,7 @@ class StatementExecutor(
             is Stmt.VarStmt -> handleVarStmt(stmt)
             is Stmt.AssignStmt -> handleAssignStmt(stmt)
             is Stmt.MemberAssignStmt -> handleMemberAssignStmt(stmt)
+            is Stmt.IndexAssignStmt -> handleIndexAssignStmt(stmt)
             is Stmt.PrintStmt -> handlePrintStmt(stmt)
             is Stmt.IfStmt -> handleIfStmt(stmt)
             is Stmt.WhileStmt -> handleWhileStmt(stmt)
@@ -110,17 +111,19 @@ class StatementExecutor(
     }
 
     private fun handleLetStmt(stmt: Stmt.LetStmt) {
-        val value = evaluator.evaluate(stmt.expr, allowVoid = false)
+        val value = evaluator.evaluate(stmt.expr, expectedType = stmt.type)
         context.variableEnv.define(stmt.name, value, immutable = true)
     }
 
     private fun handleVarStmt(stmt: Stmt.VarStmt) {
-        val value = evaluator.evaluate(stmt.expr, allowVoid = false)
+        val value = evaluator.evaluate(stmt.expr, expectedType = stmt.type)
         context.variableEnv.define(stmt.name, value, immutable = false)
     }
 
     private fun handleAssignStmt(stmt: Stmt.AssignStmt) {
-        val value = evaluator.evaluate(stmt.expr, allowVoid = false)
+        val previous = context.variableEnv.get(stmt.name, stmt.location)
+        val expected = if (previous is Value.ListValue) ListRuntime.typeOf(previous) else null
+        val value = evaluator.evaluate(stmt.expr, expectedType = expected)
         context.variableEnv.set(stmt.name, value, stmt.location)
     }
 
@@ -138,7 +141,18 @@ class StatementExecutor(
             throw RuntimeException(stmt.location.format("Cannot assign to immutable field '${stmt.member}' in class '${target.className}'."))
         }
 
-        target.fields[stmt.member] = evaluator.evaluate(stmt.expr, allowVoid = false)
+        target.fields[stmt.member] = evaluator.evaluate(stmt.expr, expectedType = fieldInfo.type)
+    }
+
+    private fun handleIndexAssignStmt(stmt: Stmt.IndexAssignStmt) {
+        val target = evaluator.evaluate(stmt.target) as? Value.ListValue
+            ?: throw RuntimeException(stmt.target.location.format("Indexing is only supported on Lists."))
+        val index = evaluator.evaluate(stmt.index) as? Value.IntValue
+            ?: throw RuntimeException(stmt.index.location.format("List index must be an Int."))
+        val value = evaluator.evaluate(stmt.expr, expectedType = target.elementType)
+        // The RHS may mutate/resize this list. Check the current length only after evaluating it.
+        ListRuntime.checkIndex(target, index.value, stmt.index.location)
+        target.elements[index.value] = ListRuntime.coerce(value, target.elementType, stmt.expr.location)
     }
 
     private fun handlePrintStmt(stmt: Stmt.PrintStmt) {
@@ -166,7 +180,7 @@ class StatementExecutor(
         if (context.functionDepth <= 0) {
             throw RuntimeException(stmt.location.format("Return statement is only allowed inside a function."))
         }
-        val value = stmt.expr?.let { evaluator.evaluate(it, allowVoid = false) } ?: Value.VoidValue
+        val value = stmt.expr?.let { evaluator.evaluate(it, expectedType = context.currentReturnType) } ?: Value.VoidValue
         throw ReturnSignal(value)
     }
 

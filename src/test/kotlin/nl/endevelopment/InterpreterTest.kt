@@ -38,6 +38,63 @@ class InterpreterTest {
     }
 
     @Test
+    fun testListMutationWithoutSemanticPass() {
+        assertEquals(
+            "42\n1\n2\n0",
+            captureInterpreterOutput(
+                """
+                fn empty(): List[Int] { return []; }
+                let xs: List[Int] = empty();
+                let alias: List[Int] = xs;
+                push(xs, 1);
+                push(alias, 2);
+                xs[1] = 42;
+                print(pop(alias));
+                print(xs[0]);
+                push(xs, 2);
+                print(pop(xs));
+                pop(xs);
+                print(len(xs));
+                """.trimIndent()
+            )
+        )
+    }
+
+    @Test
+    fun testListElementTypesAreEnforcedWithoutSemanticPass() {
+        val output = captureInterpreterOutput("let xs: List[String] = []; push(xs, 1); print(999);")
+        assertTrue(output.contains("List element type mismatch"))
+        assertFalse(output.contains("999"))
+    }
+
+    @Test
+    fun testContextualFloatListMutationsWithoutSemanticPass() {
+        assertEquals(
+            "1\n2\n3",
+            captureInterpreterOutput(
+                """
+                fn make(): List[Float] { return [1, 2]; }
+                class Holder(var values: List[Float]) {
+                    fn take(xs: List[Float]): Float { return pop(xs); }
+                }
+                var xs: List[Float] = make();
+                push(xs, 3);
+                xs[0] = 4;
+                if (pop(xs) == 3.0 && xs[0] == 4.0) { print(1); }
+                xs = [];
+                push(xs, 5);
+                let holder: Holder = Holder([6]);
+                if (pop(xs) == 5.0 && holder.take([7]) == 7.0) { print(2); }
+                let nested: List[List[Float]] = [];
+                push(nested, []);
+                push(nested[0], 8);
+                if (pop(nested[0]) == 8.0) { print(3); }
+                """.trimIndent()
+            )
+        )
+    }
+
+    @Test
     fun testSimpleVariableAndPrint() {
         val source = """
             let x: Int = 42;

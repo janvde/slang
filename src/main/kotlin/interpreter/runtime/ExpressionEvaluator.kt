@@ -12,7 +12,7 @@ class ExpressionEvaluator(
 ) {
     lateinit var executeBlock: (List<nl.endevelopment.ast.Stmt>) -> Unit
 
-    fun evaluate(expr: Expr, allowVoid: Boolean = false): Value {
+    fun evaluate(expr: Expr, allowVoid: Boolean = false, expectedType: Type? = null): Value {
         return when (expr) {
             is Expr.Number -> Value.IntValue(expr.value)
             is Expr.FloatLiteral -> Value.FloatValue(expr.value)
@@ -25,7 +25,16 @@ class ExpressionEvaluator(
             is Expr.Call -> callFunction(expr, allowVoid)
             is Expr.MemberAccess -> evaluateMemberAccess(expr)
             is Expr.MemberCall -> callMemberFunction(expr, allowVoid)
-            is Expr.ListLiteral -> Value.ListValue(expr.elements.map { evaluate(it, allowVoid = false) })
+            is Expr.ListLiteral -> {
+                val expectedElement = ((expectedType as? Type.LIST) ?: expr.resolvedType)?.elementType
+                val elements = expr.elements.map { evaluate(it, expectedType = expectedElement) }
+                val elementType = expectedElement ?: elements.firstOrNull()?.let { first ->
+                    if (elements.all { it is Value.IntValue || it is Value.FloatValue } && elements.any { it is Value.FloatValue }) {
+                        Type.FLOAT
+                    } else ListRuntime.typeOf(first)
+                }
+                Value.ListValue(elements.map { ListRuntime.coerce(it, elementType, expr.location) }.toMutableList(), elementType)
+            }
             is Expr.Index -> evaluateIndex(expr)
         }
     }
@@ -51,7 +60,11 @@ class ExpressionEvaluator(
 
     private fun callFunction(expr: Expr.Call, allowVoid: Boolean): Value {
         if (expr.name in context.builtins) {
-            return builtinRuntime.evalBuiltIn(expr) { argExpr -> evaluate(argExpr, allowVoid = false) }
+            val result = builtinRuntime.evalBuiltIn(expr) { argExpr -> evaluate(argExpr, allowVoid = false) }
+            if (!allowVoid && result == Value.VoidValue) {
+                throw RuntimeException(expr.location.format("Cannot use void function '${expr.name}' in an expression."))
+            }
+            return result
         }
 
         context.classes[expr.name]?.let { classInfo ->
@@ -68,8 +81,10 @@ class ExpressionEvaluator(
             throw RuntimeException(expr.location.format("Cannot use void function '${expr.name}' in an expression."))
         }
 
-        val argValues = expr.args.map { evaluate(it, allowVoid = false) }
+        val argValues = expr.args.mapIndexed { index, arg -> evaluate(arg, expectedType = function.params[index].type) }
 
+        val previousReturnType = context.currentReturnType
+        context.currentReturnType = function.returnType
         context.functionDepth++
         context.variableEnv.enterScope()
         try {
@@ -80,11 +95,12 @@ class ExpressionEvaluator(
                 executeBlock(function.body)
             } catch (signal: ReturnSignal) {
                 validateReturnType(function.returnType, signal.value, expr.location)
-                return signal.value
+                return if (function.returnType is Type.LIST) ListRuntime.coerce(signal.value, function.returnType, expr.location) else signal.value
             }
         } finally {
             context.variableEnv.exitScope()
             context.functionDepth--
+            context.currentReturnType = previousReturnType
         }
 
         if (function.returnType != Type.VOID) {
@@ -111,8 +127,10 @@ class ExpressionEvaluator(
             throw RuntimeException(expr.location.format("Cannot use void method '${expr.method}' in an expression."))
         }
 
-        val argValues = expr.args.map { evaluate(it, allowVoid = false) }
+        val argValues = expr.args.mapIndexed { index, arg -> evaluate(arg, expectedType = method.params[index].type) }
 
+        val previousReturnType = context.currentReturnType
+        context.currentReturnType = method.returnType
         context.functionDepth++
         context.variableEnv.enterScope()
         try {
@@ -124,11 +142,12 @@ class ExpressionEvaluator(
                 executeBlock(method.body)
             } catch (signal: ReturnSignal) {
                 validateReturnType(method.returnType, signal.value, expr.location)
-                return signal.value
+                return if (method.returnType is Type.LIST) ListRuntime.coerce(signal.value, method.returnType, expr.location) else signal.value
             }
         } finally {
             context.variableEnv.exitScope()
             context.functionDepth--
+            context.currentReturnType = previousReturnType
         }
 
         if (method.returnType != Type.VOID) {
@@ -144,7 +163,7 @@ class ExpressionEvaluator(
 
         val fields = mutableMapOf<String, Value>()
         classInfo.fieldOrder.forEachIndexed { index, fieldName ->
-            fields[fieldName] = evaluate(expr.args[index], allowVoid = false)
+            fields[fieldName] = evaluate(expr.args[index], expectedType = classInfo.fieldInfo.getValue(fieldName).type)
         }
 
         return Value.ObjectValue(expr.name, fields)
@@ -169,9 +188,7 @@ class ExpressionEvaluator(
         return when (target) {
             is Value.ListValue -> {
                 val idx = indexValue.value
-                if (idx < 0 || idx >= target.elements.size) {
-                    throw RuntimeException(expr.index.location.format("List index out of bounds: $idx."))
-                }
+                ListRuntime.checkIndex(target, idx, expr.index.location)
                 target.elements[idx]
             }
             else -> throw RuntimeException(expr.target.location.format("Indexing is only supported on Lists."))

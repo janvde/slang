@@ -15,6 +15,7 @@ internal class DefaultStatementEmitter(private val state: CodegenContext) : Stat
                 is Stmt.VarStmt -> emitVarStmt(stmt)
                 is Stmt.AssignStmt -> emitAssignStmt(stmt)
                 is Stmt.MemberAssignStmt -> emitMemberAssignStmt(stmt)
+                is Stmt.IndexAssignStmt -> lists.buildIndexAssignment(stmt)
                 is Stmt.PrintStmt -> printing.emitPrint(stmt.expr, stmt.expr.location)
                 is Stmt.WhileStmt -> emitWhileStmt(stmt)
                 is Stmt.ForStmt -> emitForStmt(stmt)

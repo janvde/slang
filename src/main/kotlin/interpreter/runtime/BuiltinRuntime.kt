@@ -10,6 +10,7 @@ class BuiltinRuntime(
 ) {
     fun evalBuiltIn(expr: Expr.Call, evaluate: (Expr) -> Value): Value {
         return when (expr.name) {
+            "push", "pop" -> evalListMutation(expr, evaluate)
             "len" -> evalLen(expr, evaluate)
             "substr" -> evalSubstr(expr, evaluate)
             "contains" -> evalContains(expr, evaluate)
@@ -19,6 +20,24 @@ class BuiltinRuntime(
             "abs" -> evalAbs(expr, evaluate)
             else -> throw RuntimeException(expr.location.format("Unknown built-in function '${expr.name}'."))
         }
+    }
+
+    private fun evalListMutation(expr: Expr.Call, evaluate: (Expr) -> Value): Value {
+        val expectedArity = if (expr.name == "push") 2 else 1
+        if (expr.args.size != expectedArity) {
+            throw RuntimeException(expr.location.format("${expr.name} expects $expectedArity argument(s), got ${expr.args.size}."))
+        }
+        val list = evaluate(expr.args[0]) as? Value.ListValue
+            ?: throw RuntimeException(expr.args[0].location.format("${expr.name} expects a typed List argument."))
+        if (expr.name == "pop") {
+            if (list.elements.isEmpty()) throw RuntimeException(expr.location.format("Cannot pop an empty list."))
+            return list.elements.removeAt(list.elements.lastIndex)
+        }
+        val value = evaluate(expr.args[1])
+        if (list.elements.size == Int.MAX_VALUE) throw RuntimeException(expr.location.format("List size limit exceeded."))
+        if (list.elementType == null) list.elementType = ListRuntime.typeOf(value)
+        list.elements.add(ListRuntime.coerce(value, list.elementType, expr.args[1].location))
+        return Value.VoidValue
     }
 
     private fun evalLen(expr: Expr.Call, evaluate: (Expr) -> Value): Value {

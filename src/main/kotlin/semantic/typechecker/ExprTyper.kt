@@ -12,8 +12,8 @@ internal class ExprTyper(
     private val builtins: BuiltinRegistry,
     private val callResolver: CallResolver
 ) {
-    fun inferExprType(expr: Expr, expectedType: Type? = null): Type {
-        return when (expr) {
+    fun inferExprType(expr: Expr, expectedType: Type? = null, allowVoid: Boolean = false): Type {
+        val result = when (expr) {
             is Expr.Number -> Type.INT
             is Expr.FloatLiteral -> Type.FLOAT
             is Expr.BoolLiteral -> Type.BOOL
@@ -138,7 +138,7 @@ internal class ExprTyper(
                 methodInfo.returnType
             }
 
-            is Expr.ListLiteral -> inferListLiteralType(expr, expectedType)
+            is Expr.ListLiteral -> inferListLiteralType(expr, expectedType).also { expr.resolvedType = it }
 
             is Expr.Index -> {
                 val targetType = inferExprType(expr.target)
@@ -155,9 +155,13 @@ internal class ExprTyper(
                     )
             }
         }
+        if (result == Type.VOID && !allowVoid) {
+            DiagnosticFactory.fail(expr.location, "Cannot use a Void value in an expression.")
+        }
+        return result
     }
 
-    private fun inferListLiteralType(expr: Expr.ListLiteral, expectedType: Type?): Type {
+    private fun inferListLiteralType(expr: Expr.ListLiteral, expectedType: Type?): Type.LIST {
         val expectedElementType = (expectedType as? Type.LIST)?.elementType
 
         if (expr.elements.isEmpty()) {
@@ -232,6 +236,19 @@ internal class ExprTyper(
 
     private fun inferBuiltinCallType(expr: Expr.Call): Type {
         return when (expr.name) {
+            "push", "pop" -> {
+                val spec = builtins.spec(expr.name)!!
+                builtins.requireArity(expr, spec.arity, DiagnosticFactory::fail)
+                val listType = inferExprType(expr.args[0]) as? Type.LIST
+                    ?: DiagnosticFactory.fail(expr.args[0].location, "${expr.name} expects a typed List argument.")
+                val elementType = listType.elementType
+                    ?: DiagnosticFactory.fail(expr.args[0].location, "Cannot infer list element type for ${expr.name}; use a typed list variable.")
+                if (expr.name == "push") {
+                    val valueType = inferExprType(expr.args[1], elementType)
+                    ensureAssignable(elementType, valueType, expr.args[1].location)
+                }
+                if (expr.name == "push") Type.VOID else elementType
+            }
             "len" -> {
                 builtins.requireArity(expr, 1, DiagnosticFactory::fail)
                 val argType = inferExprType(expr.args[0])

@@ -623,7 +623,7 @@ class CompilerTest {
 
             assertTrue(hasPrintedLine(output, "ab"))
             assertTrue(hasPrintedLine(output, "2"))
-            assertTrue(tempOutput.readText().contains("%List = type { i64, ptr }"))
+            assertTrue(tempOutput.readText().contains("%List = type { i64, ptr, i64 }"))
         } finally {
             tempOutput.delete()
         }
