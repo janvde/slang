@@ -11,6 +11,9 @@ internal class CallEmitter(private val state: CodegenContext) {
     fun buildCall(expr: Expr.Call, allowVoid: Boolean): LLVMValueRef {
         with(state) {
             if (expr.name in builtInFunctions) {
+                if (!allowVoid && expressionTypes.inferExprType(expr) == Type.VOID) {
+                    fail(expr.location, "Cannot use void function '${expr.name}' in an expression.")
+                }
                 return builtinCalls.emit(expr)
             }
 

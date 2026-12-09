@@ -57,7 +57,13 @@ class NativeListTest {
         return Result(process.exitValue(), log.readText().replace("\r\n", "\n"))
     }
 
-    private fun native(program: Program, optimization: String, allocationFailure: Int? = null): Result {
+    private fun native(
+        program: Program,
+        optimization: String,
+        allocationFailure: Int? = null,
+        reallocFailure: Int? = null,
+        maxResizes: Int? = null
+    ): Result {
         val directory = createTempDirectory("slang-native-list-").toFile()
         try {
             val available = try {
@@ -76,17 +82,24 @@ class NativeListTest {
             }
             val executable = File(directory, "program")
             val command = mutableListOf(clang, optimization, ir.absolutePath, "-o", executable.absolutePath)
-            if (allocationFailure != null) {
+            if (allocationFailure != null || reallocFailure != null || maxResizes != null) {
                 // Redirect only the generated IR's malloc calls, leaving libc's own allocations alone.
-                ir.writeText(ir.readText().replace("@malloc(", "@slang_test_malloc("))
+                ir.writeText(ir.readText().replace("@malloc(", "@slang_test_malloc(").replace("@realloc(", "@slang_test_realloc("))
                 val allocator = File(directory, "allocator.c")
                 allocator.writeText(
                     """
                     #include <stdlib.h>
                     void *slang_test_malloc(size_t size) {
                         static int calls = 0;
-                        if (++calls == $allocationFailure) return NULL;
+                        if (++calls == ${allocationFailure ?: 0}) return NULL;
                         return malloc(size);
+                    }
+                    void *slang_test_realloc(void *data, size_t size) {
+                        static int resizes = 0;
+                        ++resizes;
+                        if (resizes == ${reallocFailure ?: 0}) return NULL;
+                        if (resizes > ${maxResizes ?: Int.MAX_VALUE}) abort();
+                        return realloc(data, size);
                     }
                     """.trimIndent()
                 )
@@ -273,5 +286,206 @@ class NativeListTest {
         val empty = native(parse("let xs: List[Int] = []; print(999);"), "-O0", allocationFailure = 1)
         assertEquals(1, empty.status)
         assertTrue(empty.output.contains("Unable to allocate list storage."))
+    }
+
+    @Test
+    fun mutationsShareStorageAcrossAliasesFunctionsAndLoops() {
+        assertParity(
+            """
+            fn append(xs: List[Int], value: Int): Void { push(xs, value); }
+            let xs: List[Int] = [];
+            let alias: List[Int] = xs;
+            for (var i: Int = 0; i < 20; i = i + 1) { append(xs, i); }
+            alias[0] = 100;
+            print(xs[0]);
+            print(pop(alias));
+            print(len(xs));
+            var total: Int = 0;
+            while (len(xs) > 0) { total = total + pop(xs); }
+            print(total);
+            push(alias, 7);
+            print(xs[0]);
+            print(pop(xs));
+            print(len(alias));
+            """,
+            "100\n19\n19\n271\n7\n7\n0\n"
+        )
+    }
+
+    @Test
+    fun typedMutationsCoverNestedListsObjectsStringsAndBooleans() {
+        assertParity(
+            """
+            class Holder(let items: List[String]) {
+                fn add(word: String): Void { push(this.items, word); }
+            }
+            class Point(var x: Int) {}
+            let holder: Holder = Holder([]);
+            holder.add("hello");
+            holder.items[0] = "a" + "b";
+            print(pop(holder.items));
+            let points: List[Point] = [];
+            push(points, Point(5));
+            points[0] = Point(6);
+            print(pop(points).x);
+            let flags: List[Bool] = [];
+            push(flags, true);
+            push(flags, false);
+            flags[1] = true;
+            if (pop(flags) && pop(flags)) { print(1); }
+            let nested: List[List[String]] = [];
+            push(nested, []);
+            push(nested[0], "inner");
+            nested[0][0] = "updated";
+            print(pop(pop(nested)));
+            push(nested, ["new"]);
+            nested[0] = [];
+            print(len(nested[0]));
+            """,
+            "ab\n6\n1\nupdated\n0\n"
+        )
+    }
+
+    @Test
+    fun contextualFloatListsKeepTheirElementLayoutDuringMutation() {
+        assertParity(
+            """
+            fn make(): List[Float] { return [1, 2]; }
+            fn first(xs: List[Float]): Float { return pop(xs); }
+            class Holder(var values: List[Float]) {}
+            var fs: List[Float] = make();
+            push(fs, 3);
+            fs[0] = 4;
+            if (fs[0] == 4.0 && pop(fs) == 3.0 && first([9]) == 9.0) { print(1); }
+            fs = [];
+            push(fs, 5);
+            if (pop(fs) == 5.0) { print(2); }
+            let holder: Holder = Holder([6]);
+            holder.values = [7];
+            if (pop(holder.values) == 7.0) { print(3); }
+            let nested: List[List[Float]] = [[8]];
+            push(nested, []);
+            push(nested[1], 9);
+            nested[0] = [10];
+            if (pop(nested[0]) == 10.0 && pop(nested[1]) == 9.0) { print(4); }
+            """,
+            "1\n2\n3\n4\n"
+        )
+    }
+
+    @Test
+    fun mutationOperandsEvaluateOnceAndReloadResizedStorage() {
+        assertParity(
+            """
+            fn target(xs: List[Int]): List[Int] { print(10); return xs; }
+            fn index(xs: List[Int]): Int { print(20); push(xs, 1); return 0; }
+            fn value(xs: List[Int]): Int {
+                print(30);
+                for (var i: Int = 0; i < 1000; i = i + 1) { push(xs, i); }
+                return 99;
+            }
+            let xs: List[Int] = [];
+            target(xs)[index(xs)] = value(xs);
+            print(xs[0]);
+            print(len(xs));
+            push(xs, pop(xs));
+            print(len(xs));
+            print(pop(xs));
+            """,
+            "10\n20\n30\n99\n1001\n1001\n999\n"
+        )
+    }
+
+    @Test
+    fun indexedAssignmentsWorkInForInitializersAndUpdates() {
+        assertParity(
+            """
+            let xs: List[Int] = [10];
+            for (xs[0] = 0; xs[0] < 3; xs[0] = xs[0] + 1) { print(xs[0]); }
+            print(xs[0]);
+            """,
+            "0\n1\n2\n3\n"
+        )
+    }
+
+    @Test
+    fun writesAndEmptyPopsReportLocationsAndStopExecution() {
+        for ((index, value) in listOf("0 - 1" to -1, "1" to 1, "2147483647" to Int.MAX_VALUE)) {
+            assertParity(
+                """
+                let xs: List[Int] = [10];
+                xs[$index] = 20;
+                print(999);
+                """,
+                "Runtime Error: Error at line 2, col 4: List index out of bounds: $value.\n",
+                status = 1
+            )
+        }
+        assertParity(
+            """
+            let xs: List[String] = [];
+            pop(xs);
+            print(999);
+            """,
+            "Runtime Error: Error at line 2, col 1: Cannot pop an empty list.\n",
+            status = 1
+        )
+        assertParity(
+            """
+            let xs: List[Int] = [42];
+            xs[0] = pop(xs);
+            print(999);
+            """,
+            "Runtime Error: Error at line 2, col 4: List index out of bounds: 0.\n",
+            status = 1
+        )
+    }
+
+    @Test
+    fun resizingFailuresExitWithSourceDiagnostic() {
+        for (literal in listOf("[]", "[0]")) {
+            val program = parse("let xs: List[Int] = $literal;\npush(xs, 1);\nprint(999);")
+            for (optimization in listOf("-O0", "-O2")) {
+                val result = native(program, optimization, reallocFailure = 1)
+                assertEquals(1, result.status)
+                assertEquals("Runtime Error: Error at line 2, col 1: Unable to allocate list storage.\n", result.output)
+            }
+        }
+    }
+
+    @Test
+    fun resizingUsesRuntimeReallocAndChecksBoundsAfterTheRhs() {
+        assertParity(
+            """
+            fn realloc(): Int { return 7; }
+            fn append(xs: List[Int]): Int { push(xs, 1); return 42; }
+            let xs: List[Int] = [];
+            xs[0] = append(xs);
+            print(xs[0]);
+            print(realloc());
+            """,
+            "42\n7\n"
+        )
+    }
+
+    @Test
+    fun appendBenchmarkUsesLogarithmicResizingAndReusesPoppedCapacity() {
+        val program = parse(
+            """
+            let xs: List[Int] = [];
+            for (var i: Int = 0; i < 100000; i = i + 1) { push(xs, i); }
+            print(len(xs));
+            print(xs[99999]);
+            while (len(xs) > 0) { pop(xs); }
+            for (var i: Int = 0; i < 100000; i = i + 1) { push(xs, i); }
+            print(pop(xs));
+            """.trimIndent()
+        )
+        assertEquals("100000\n99999\n99999\n", interpret(program))
+        for (optimization in listOf("-O0", "-O2")) {
+            val result = native(program, optimization, maxResizes = 16)
+            assertEquals(0, result.status, result.output)
+            assertEquals("100000\n99999\n99999\n", result.output)
+        }
     }
 }

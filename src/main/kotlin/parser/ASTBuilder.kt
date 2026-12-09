@@ -41,6 +41,10 @@ class ASTBuilder : SlangBaseVisitor<ASTNode>() {
         return statements.buildMemberAssignStmt(ctx, ::toExpr)
     }
 
+    override fun visitIndexAssignStmt(ctx: SlangParser.IndexAssignStmtContext): ASTNode {
+        return statements.buildIndexAssignStmt(ctx, ::toExpr)
+    }
+
     override fun visitPrintStmt(ctx: SlangParser.PrintStmtContext): ASTNode {
         return statements.buildPrintStmt(ctx, ::toExpr)
     }

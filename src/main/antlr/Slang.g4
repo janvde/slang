@@ -35,6 +35,7 @@ statement
     | varStmt
     | assignStmt
     | memberAssignStmt
+    | indexAssignStmt
     | printStmt
     | ifStmt
     | whileStmt
@@ -62,6 +63,10 @@ memberAssignStmt
     : expr '.' IDENT '=' expr ';'
     ;
 
+indexAssignStmt
+    : expr '[' expr ']' '=' expr ';'
+    ;
+
 printStmt
     : 'print' '(' expr ')' ';'
     ;
@@ -81,11 +86,13 @@ forStmt
 forInit
     : forVarDecl
     | forAssign
+    | forIndexAssign
     | forCall
     ;
 
 forUpdate
     : forAssign
+    | forIndexAssign
     | forCall
     ;
 
@@ -95,6 +102,10 @@ forVarDecl
 
 forAssign
     : IDENT '=' expr
+    ;
+
+forIndexAssign
+    : expr '[' expr ']' '=' expr
     ;
 
 forCall

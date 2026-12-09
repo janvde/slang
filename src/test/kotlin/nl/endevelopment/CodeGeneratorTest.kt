@@ -353,7 +353,7 @@ class CodeGeneratorTest {
         """.trimIndent()
         val ir = generateIR(source)
 
-        assertTrue(ir.contains("%List = type { i64, ptr }"))
+        assertTrue(ir.contains("%List = type { i64, ptr, i64 }"))
         assertTrue(ir.contains("list_data_ptr"))
     }
 
@@ -422,7 +422,7 @@ class CodeGeneratorTest {
         )
 
         assertTrue(ir.contains("%Class_Accumulator = type { float }"))
-        assertTrue(ir.contains("%List = type { i64, ptr }"))
+        assertTrue(ir.contains("%List = type { i64, ptr, i64 }"))
         assertTrue(ir.contains("define float @Accumulator__add"))
         assertTrue(ir.contains("call float @Accumulator__add"))
         assertTrue(ir.contains("call float @positive"))

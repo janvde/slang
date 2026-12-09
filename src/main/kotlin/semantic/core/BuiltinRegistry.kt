@@ -16,6 +16,16 @@ class BuiltinRegistry {
     )
 
     private val specsByName: Map<String, BuiltinSpec> = listOf(
+        BuiltinSpec("push", 2) { args, location, fail ->
+            val element = (args[0] as? Type.LIST)?.elementType
+                ?: fail(location, "push expects a typed List as argument 1.")
+            TypeRules.ensureAssignable(element, args[1], location, { it.toString() }, fail)
+            Type.VOID
+        },
+        BuiltinSpec("pop", 1) { args, location, fail ->
+            (args[0] as? Type.LIST)?.elementType
+                ?: fail(location, "pop expects a typed List argument.")
+        },
         BuiltinSpec("len", 1) { args, location, fail ->
             val argType = args[0]
             if (argType !is Type.LIST && argType != Type.STRING) {

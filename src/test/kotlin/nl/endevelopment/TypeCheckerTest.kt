@@ -28,6 +28,51 @@ class TypeCheckerTest {
     }
 
     @Test
+    fun testListMutationRejectsInvalidTypesArityAndVoidValues() {
+        val cases = listOf(
+            "push();" to "push expects 2 argument(s), got 0.",
+            "pop([1], 2);" to "pop expects 1 argument(s), got 2.",
+            "push(1, 2);" to "push expects a typed List argument.",
+            "pop(1);" to "pop expects a typed List argument.",
+            "push([], 1);" to "Cannot infer list element type",
+            "pop([]);" to "Cannot infer list element type",
+            "let xs: List[Int] = []; push(xs, 1.5);" to "Type mismatch",
+            "let xs: List[String] = []; push(xs, 1);" to "Type mismatch",
+            "let xs: List[Int] = [1]; xs[0] = true;" to "Type mismatch",
+            "let xs: List[Int] = [1]; xs[false] = 2;" to "List index must be Int",
+            "let xs: List[Int] = [1]; xs[0.5] = 2;" to "List index must be Int",
+            "let x: String = \"s\"; x[0] = 2;" to "Indexing is only supported on List",
+            "let xs: List[Int] = []; let value: Void = push(xs, 1);" to "Cannot use a Void value",
+            "let xs: List[Int] = []; print(push(xs, 1));" to "Cannot use a Void value",
+            "let xs: List[Int] = []; let same: Bool = push(xs, 1) == push(xs, 2);" to "Cannot use a Void value",
+            "let ints: List[Int] = []; let floats: List[Float] = ints;" to "Type mismatch",
+            "let ints: List[Int] = []; let nested: List[List[Float]] = []; push(nested, ints);" to "Type mismatch",
+            "class A() {} class B() {} let xs: List[A] = []; push(xs, B());" to "Type mismatch"
+        )
+        for ((source, expected) in cases) {
+            val error = assertFailsWith<RuntimeException>(source) { typeCheck(source) }
+            assertTrue(error.message?.contains("Error at line 1, col") == true, error.message)
+            assertTrue(error.message?.contains(expected) == true, "$source: ${error.message}")
+        }
+    }
+
+    @Test
+    fun testNestedLiteralMutationsAndFloatPromotionTypeCheck() {
+        typeCheck(
+            """
+            let xs: List[Float] = [];
+            push(xs, 1);
+            xs[0] = 2;
+            let value: Float = pop(xs);
+            let nested: List[List[Float]] = [];
+            push(nested, []);
+            nested[0] = [1, 2];
+            push(nested[0], 3);
+            """.trimIndent()
+        )
+    }
+
+    @Test
     fun testClassConstructorAndMethodTypeCheck() {
         val source = """
             class Counter(var value: Int) {

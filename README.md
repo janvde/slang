@@ -18,9 +18,9 @@ A lightweight programming language compiler written in Kotlin that compiles to L
 - **Functions** with parameters, return values, and `return` statements
 - **Classes (class-lite)** with constructor fields, instance methods, and `this` (no inheritance)
 - **Member operations**: field access (`obj.x`), field assignment (`obj.x = 1`), method calls (`obj.method()`)
-- **List literals** with indexing (`xs[0]`) and typed element checking (`List[Int]`, `List[String]`, `List[Point]`)
+- **Mutable typed lists** with indexed reads/writes (`xs[0]`, `xs[0] = value`), `push`, `pop`, and typed element checking (`List[Int]`, `List[String]`, `List[Point]`)
 - **Checked list reads** with source-located bounds errors in interpreter and native modes; native lists remain valid after function returns
-- **Built-ins**: `len`, `substr`, `contains`, `to_int`, `min`, `max`, `abs`
+- **Built-ins**: `len`, `push`, `pop`, `substr`, `contains`, `to_int`, `min`, `max`, `abs`
 - **Strict Bool conditions**: `if` / `while` / `for` conditions must be `Bool`
 - **Source diagnostics**: Errors include line/column locations
 - **LLVM IR generation** for efficient compilation
@@ -319,6 +319,18 @@ print(c.value);  // 3
 
 **Data Types:** Int, Float, Bool, String, List[T], Void, and user-defined `class` types
 
+**List mutation:**
+```slang
+let xs: List[Int] = [];
+push(xs, 10);
+xs[0] = 20;
+let last: Int = pop(xs);   // 20; xs is now empty
+```
+
+`let` prevents rebinding a list variable; its elements remain mutable. Aliases
+share mutations. See [list mutation](LANGUAGE_SYNTAX.md#list-mutation) and the
+[example program](src/main/resources/list_mutation_demo.slang).
+
 ### Condition Semantics
 
 Conditions in `if`, `while`, and `for` must evaluate to `Bool`.
@@ -384,6 +396,9 @@ Native list regression tests compile and run generated IR with `clang` at `-O0`
 and `-O2`. They are skipped when `clang` is unavailable; set `SLANG_TEST_CLANG` to
 use a specific compiler. Native list storage is retained until process exit;
 see [Native List Lifetime](LANGUAGE_SYNTAX.md#native-list-lifetime) for details.
+
+The append benchmark in `NativeListTest` checks 100,000-element append/pop/append
+loops and caps reallocations to catch inefficient growth and lost capacity reuse.
 
 ### Cleaning Build Artifacts
 ```bash
@@ -456,7 +471,7 @@ sudo cp slangc slangc.py /usr/local/bin/
 
 - [ ] Arrays and complex data types
 - [ ] Optimization passes
-- [ ] Collection mutation helpers (`push`/`pop`)
+- [ ] For-each loops
 - [ ] Module/import system
 
 ## Testing

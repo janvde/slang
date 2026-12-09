@@ -11,6 +11,8 @@ internal class BuiltinCallEmitter(private val state: CodegenContext) {
     fun emit(expr: Expr.Call): LLVMValueRef {
         with(state) {
             return when (expr.name) {
+                "push" -> lists.buildPush(expr)
+                "pop" -> lists.buildPop(expr)
                 "len" -> {
                     if (expr.args.size != 1) {
                         fail(expr.location, "len expects 1 argument, got ${expr.args.size}.")

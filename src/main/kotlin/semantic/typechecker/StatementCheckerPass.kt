@@ -54,6 +54,12 @@ internal class StatementCheckerPass(
                 exprTyper.ensureAssignable(fieldInfo.type, valueType, stmt.location)
             }
 
+            is Stmt.IndexAssignStmt -> {
+                val elementType = exprTyper.inferExprType(Expr.Index(stmt.target, stmt.index, stmt.location))
+                val valueType = exprTyper.inferExprType(stmt.expr, elementType)
+                exprTyper.ensureAssignable(elementType, valueType, stmt.expr.location)
+            }
+
             is Stmt.PrintStmt -> {
                 val exprType = exprTyper.inferExprType(stmt.expr)
                 if (exprType is Type.CLASS) {
@@ -145,7 +151,7 @@ internal class StatementCheckerPass(
             }
 
             is Stmt.ExprStmt -> {
-                exprTyper.inferExprType(stmt.expr)
+                exprTyper.inferExprType(stmt.expr, allowVoid = true)
             }
 
             is Stmt.ClassDef -> checkClassBody(stmt)
@@ -209,13 +215,14 @@ internal class StatementCheckerPass(
     private fun checkForUpdate(stmt: Stmt) {
         when (stmt) {
             is Stmt.AssignStmt,
+            is Stmt.IndexAssignStmt,
             is Stmt.MemberAssignStmt -> checkStatement(stmt)
 
             is Stmt.ExprStmt -> {
                 if (stmt.expr !is Expr.Call && stmt.expr !is Expr.MemberCall) {
                     DiagnosticFactory.fail(stmt.location, "For-loop update must be an assignment or call expression.")
                 }
-                exprTyper.inferExprType(stmt.expr)
+                exprTyper.inferExprType(stmt.expr, allowVoid = true)
             }
 
             else -> DiagnosticFactory.fail(stmt.location, "For-loop update must be an assignment or call expression.")

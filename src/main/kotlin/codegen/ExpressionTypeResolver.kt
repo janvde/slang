@@ -2,11 +2,14 @@ package codegen
 
 import nl.endevelopment.ast.Expr
 import nl.endevelopment.semantic.Type
+import nl.endevelopment.semantic.core.BuiltinRegistry
 import nl.endevelopment.semantic.core.CallResolver
 import nl.endevelopment.semantic.core.TypeRules
 
 /** Resolves expression types against the current codegen symbols without emitting LLVM instructions. */
 internal class ExpressionTypeResolver(private val state: CodegenContext) {
+    private val builtins = BuiltinRegistry()
+
     fun inferExprType(expr: Expr): Type {
         with(state) {
             return when (expr) {
@@ -59,7 +62,7 @@ internal class ExpressionTypeResolver(private val state: CodegenContext) {
                         ?: throw Exception("Class '$className' has no method '${expr.method}'.")
                 }
 
-                is Expr.ListLiteral -> inferListLiteralType(expr)
+                is Expr.ListLiteral -> expr.resolvedType ?: inferListLiteralType(expr)
                 is Expr.Index -> {
                     val targetType = inferExprType(expr.target) as? Type.LIST
                         ?: throw Exception("Indexing is only supported on List values.")
@@ -122,6 +125,11 @@ internal class ExpressionTypeResolver(private val state: CodegenContext) {
     private fun inferBuiltInCallType(expr: Expr.Call): Type {
         with(state) {
             return when (expr.name) {
+                "push", "pop" -> {
+                    val spec = builtins.spec(expr.name)!!
+                    builtins.requireArity(expr, spec.arity, ::fail)
+                    spec.inferReturnType(expr.args.map { inferExprType(it) }, expr.location, ::fail)
+                }
                 "len" -> {
                     if (expr.args.size != 1) {
                         throw Exception("len expects 1 argument, got ${expr.args.size}.")

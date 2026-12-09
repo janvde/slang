@@ -523,19 +523,74 @@ Runtime Error: Error at line 2, col 10: List index out of bounds: 3.
 
 Native executables exit with status `1` on this error.
 
+### List Mutation
+
+```slang
+let xs: List[Int] = [10, 20];
+let alias: List[Int] = xs;
+xs[0] = 30;
+push(xs, 40);
+print(alias[0]);          // 30: aliases share the list
+let last: Int = pop(xs);  // 40: removes and returns the last element
+print(len(alias));       // 2
+```
+
+Both `let` and `var` bindings allow list mutation. `let` prevents rebinding the
+variable, and does not freeze the list or nested lists. The same rule applies to
+a list stored in a `let` class field. Index assignment changes an existing
+element; it does not extend the list. Use `push` to append.
+
+Values assigned or pushed must match the list's element type. `Int` values are
+promoted when stored in `List[Float]`. List references are invariant:
+`List[Int]` cannot be used as `List[Float]`, because both references would share
+mutable storage with different element types. Empty literals get their element
+type from an annotation, parameter, return type, assignment, or pushed element
+context (for example `push(nested, [])` when `nested` is `List[List[String]]`).
+For `push`/`pop` on an empty list, use a typed variable such as
+`let xs: List[Int] = [];`; bare `push([], 1)` and `pop([])` have no list type context
+and are rejected.
+
+Assignment evaluates its target, index, and right-hand value once, in that
+order. It then checks the list's current bounds and writes the value. The
+right-hand side may resize the list; its changes are visible to the check.
+Indexed reads evaluate the target and index once before checking bounds.
+`push` evaluates the list and value before appending, and `pop` evaluates its
+list before removing the last element. Errors stop execution at the failing
+operation; earlier side effects are retained.
+
+Index assignments can also appear in C-style `for` initializers and updates.
+
 ### Native List Lifetime
 
 Native list headers and element storage are allocated on the heap, so lists can
 be returned from functions and methods, stored in class fields, and nested in
 other lists. Passing or assigning a list shares the same list; it does not copy
-its elements. Empty lists have a valid header and no element storage.
+its elements. Empty list literals allocate a valid header without element storage.
 
-These allocations remain alive until process exit. There is currently no garbage
-collection or automatic reclamation of unreachable lists, so repeatedly creating
+Native lists track length and capacity. The first append to a new empty list reserves
+four elements; a full buffer doubles in capacity, up to `2147483647` elements
+(the maximum `Int` length). Append has amortized constant cost. Growth uses
+checked `realloc`, and all aliases retain the same list header. Popping retains
+capacity for later appends. Appending beyond the length limit reports
+`List size limit exceeded.` and exits with status `1`.
+
+List headers and current buffers remain alive until process exit. There is
+currently no garbage collection or automatic reclamation of unreachable lists, so repeatedly creating
 lists increases memory use. Failed list allocations report a source-located
 runtime error and exit with status `1`.
 
 ## Built-in Functions
+
+### `push(list, value)`
+
+Appends one value to a typed list and returns `Void`. Use it as a statement or
+a C-style `for` initializer/update. Using the result as a value is a type error.
+
+### `pop(list)`
+
+Removes and returns the last element, with the list's element type. Calling it on
+an empty list reports `Cannot pop an empty list.` at the call's source location.
+Both execution modes stop there; native executables exit with status `1`.
 
 ### `len(value)`
 

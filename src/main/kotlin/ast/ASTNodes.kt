@@ -31,7 +31,10 @@ sealed class Expr(open val location: SourceLocation = SourceLocation.UNKNOWN) : 
     data class Call(val name: String, val args: List<Expr>, override val location: SourceLocation = SourceLocation.UNKNOWN) : Expr(location)
     data class MemberAccess(val receiver: Expr, val member: String, override val location: SourceLocation = SourceLocation.UNKNOWN) : Expr(location)
     data class MemberCall(val receiver: Expr, val method: String, val args: List<Expr>, override val location: SourceLocation = SourceLocation.UNKNOWN) : Expr(location)
-    data class ListLiteral(val elements: List<Expr>, override val location: SourceLocation = SourceLocation.UNKNOWN) : Expr(location)
+    data class ListLiteral(val elements: List<Expr>, override val location: SourceLocation = SourceLocation.UNKNOWN) : Expr(location) {
+        // Contextual element types must survive semantic analysis, including empty/nested literals.
+        var resolvedType: Type.LIST? = null
+    }
     data class Index(val target: Expr, val index: Expr, override val location: SourceLocation = SourceLocation.UNKNOWN) : Expr(location)
 }
 
@@ -40,6 +43,12 @@ sealed class Stmt(open val location: SourceLocation = SourceLocation.UNKNOWN) : 
     data class LetStmt(val name: String, val type: Type, val expr: Expr, override val location: SourceLocation = SourceLocation.UNKNOWN) : Stmt(location)
     data class VarStmt(val name: String, val type: Type, val expr: Expr, override val location: SourceLocation = SourceLocation.UNKNOWN) : Stmt(location)
     data class AssignStmt(val name: String, val expr: Expr, override val location: SourceLocation = SourceLocation.UNKNOWN) : Stmt(location)
+    data class IndexAssignStmt(
+        val target: Expr,
+        val index: Expr,
+        val expr: Expr,
+        override val location: SourceLocation = SourceLocation.UNKNOWN
+    ) : Stmt(location)
     data class MemberAssignStmt(
         val target: Expr,
         val member: String,
